@@ -96,6 +96,27 @@ test('browser_type (slowly)', async ({ client, server }) => {
   });
 });
 
+test('browser_type dispatches InputEvent with insertText for React controlled inputs', async ({ client, server }) => {
+  server.setContent('/', `
+    <input type='text' oninput="console.log('inputType:', event.inputType, 'data:', event.data, 'value:', event.target.value)"></input>
+  `, 'text/html');
+
+  await client.callTool({
+    name: 'browser_navigate',
+    arguments: { url: server.PREFIX },
+  });
+  await client.callTool({
+    name: 'browser_type',
+    arguments: { element: 'textbox', ref: 'e2', text: 'Hello' },
+  });
+
+  expect(await client.callTool({
+    name: 'browser_console_messages',
+  })).toHaveResponse({
+    result: expect.stringContaining(`[LOG] inputType: insertText data: Hello value: Hello`),
+  });
+});
+
 test('browser_type (no submit)', async ({ client, server }) => {
   server.setContent('/', `
     <input type='text' oninput="console.log('New value: ' + event.target.value)"></input>

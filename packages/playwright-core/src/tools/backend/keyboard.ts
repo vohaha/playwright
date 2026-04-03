@@ -101,7 +101,24 @@ const type = defineTabTool({
         await locator.pressSequentially(secret.value, tab.actionTimeoutOptions);
       } else {
         response.addCode(`await page.${resolved}.fill(${secret.code});`);
-        await locator.fill(secret.value, tab.actionTimeoutOptions);
+        // Use setRangeText + InputEvent for text-compatible inputs so that
+        // React controlled inputs reliably fire onChange. Playwright's fill()
+        // sets the value directly, which can bypass React's synthetic event
+        // tracking. Fall back to fill() for input types that don't support
+        // setRangeText (e.g. number, date) and for non-input elements.
+        const filledViaEvents = await locator.evaluate((el, text) => {
+          const textCompatibleTypes = ['', 'text', 'search', 'url', 'tel', 'password', 'email'];
+          if (el instanceof HTMLTextAreaElement ||
+              (el instanceof HTMLInputElement && textCompatibleTypes.includes(el.type.toLowerCase()))) {
+            el.setRangeText(text, 0, el.value.length, 'end');
+            el.dispatchEvent(new InputEvent('input', { bubbles: true, cancelable: true, inputType: 'insertText', data: text }));
+            el.dispatchEvent(new Event('change', { bubbles: true, cancelable: true }));
+            return true;
+          }
+          return false;
+        }, secret.value);
+        if (!filledViaEvents)
+          await locator.fill(secret.value, tab.actionTimeoutOptions);
       }
 
       if (params.submit) {
